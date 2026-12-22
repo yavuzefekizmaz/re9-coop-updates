@@ -16,7 +16,7 @@
 -- * Enemies: each one is run by the player it's closest to; the other game spawns a copy, switches
 --   its AI off and poses it from the runner's data; damage dealt to a copy goes to the runner.
 
-local VERSION = "0.17.2-custom-r6.0"
+local VERSION = "0.17.2-custom-r6.1"
 local PROTO = 23
 local CONFIG_FILE = "re9coop_config.json"
 local TAG = "[re9coop] "
@@ -35,6 +35,7 @@ local cfg = {
     group_profile = "A",
     pickup_mode = "everyone",
     coop_hp_scale = 1.0,
+    coop_boss_hp_scale = 1.0,
     presave_swap_guard = true,
     auto_rehost = false,
     custom_profile = 5,
@@ -1083,7 +1084,7 @@ local ext = { jobs = {} }
 
 -- STABILITY_POLICY_BEGIN (also exercised without the game by the regression tests)
 ;(function()
-    local safety = { revision = "r6.0", blocked_story = 0, blocked_cutscenes = 0 }
+    local safety = { revision = "r6.1", blocked_story = 0, blocked_cutscenes = 0 }
     ext.safety = safety
     function safety.live(st, from)
         if not st or st.state ~= "in_lobby" or not from or from == st.me then return false end
@@ -1451,7 +1452,7 @@ local foes = {
     hp_owner = {},         -- HitPoint address -> enemy id (puppets only)
     owned_hp = {},         -- HitPoint address -> enemy id (owned enemies only)
     boss_handover_t = {},  -- id -> last boss handover timestamp
-    scaled = {},           -- id -> true: HP scaled for co-op
+    base_hp = {},          -- id -> { cur, max, mul } for live co-op HP scaling
     hit_pose_until = {},   -- id -> timestamp until which full skeleton pose is prioritized
     applying_dmg = false,  -- re-entrancy guard for apply_damage
     ctl_owner = {},        -- spawn control address -> enemy id (puppets only)
@@ -1715,8 +1716,7 @@ local function send_owned(t_now)
         local ours = foes.test == nil and foes.owner[id] ~= false or (foes.test and id == foes.test.src)
         local ok_sp, is_sp = pcall(e.ctx.call, e.ctx, "get_IsSpawn")
         if ours and ok_sp and is_sp then
-            if (cfg.coop_hp_scale or 1.0) > 1.01 and not foes.scaled[id] and next(foes.chapter_peers) ~= nil then
-                foes.scaled[id] = true
+            if next(foes.chapter_peers) ~= nil then
                 pcall(function()
                     local hps = e.ctx:call("get_HitPoint")
                     local ok_d, dead_f = pcall(e.ctx.call, e.ctx, "get_IsDead")
@@ -1724,9 +1724,22 @@ local function send_owned(t_now)
                         local cur_hp = hps:call("get_CurrentHitPoint") or 0
                         local max_hp = hps:call("get_CurrentMaximumHitPoint") or cur_hp
                         if cur_hp > 0 and max_hp > 0 then
-                            local mul = cfg.coop_hp_scale
-                            hps:call("set_CurrentMaximumHitPoint", math.floor(max_hp * mul))
-                            hps:call("set_CurrentHitPoint", math.floor(cur_hp * mul))
+                            local base = foes.base_hp[id]
+                            if not base then
+                                base = { cur = cur_hp, max = max_hp, mul = 1.0 }
+                                foes.base_hp[id] = base
+                            end
+                            local is_big = (foes.bosses[e.kind] == true) or (base.max >= 5000)
+                            local raw_mul = is_big and (cfg.coop_boss_hp_scale or 1.0) or (cfg.coop_hp_scale or 1.0)
+                            local mul = math.max(1.0, math.min(4.0, raw_mul))
+                            if math.abs(mul - base.mul) > 0.01 then
+                                local frac = math.max(0.0, math.min(1.0, cur_hp / math.max(1, max_hp)))
+                                local new_max = math.max(1, math.floor(base.max * mul))
+                                local new_cur = math.max(1, math.floor(new_max * frac + 0.5))
+                                hps:call("set_CurrentMaximumHitPoint", new_max)
+                                hps:call("set_CurrentHitPoint", new_cur)
+                                base.mul = mul
+                            end
                         end
                     end
                 end)
@@ -2088,7 +2101,10 @@ enemy_ctrl = function(from, kind, data)
         local e = foes.index[id]
         if e and foes.owner[id] ~= false and e.ctx:call("get_IsSpawn") then
             apply_damage(e, which, dmg, b1 == 1, b2 == 1)
-            if which == 0 and dmg > 0 then apply_damage(e, 1, dmg, false, false) end
+            if which == 0 and dmg > 0 and e.ctx ~= nil and e.go ~= nil then
+                local ok_d, dead = pcall(e.ctx.call, e.ctx, "get_IsDead")
+                if not (ok_d and dead) then apply_damage(e, 1, dmg, false, false) end
+            end
             foes.hit_pose_until[id] = now() + 3.0
             foes.next_send = 0
             foes.stats.dmg_applied = foes.stats.dmg_applied + 1
@@ -11082,7 +11098,7 @@ local ui = { join_id = "", friends = nil, friends_t = 0 }
     function ext.safety.capture()
         ext.later(function()
             local ok, err = pcall(function()
-                local report = { revision = "r6.0", time = os.date("%Y-%m-%d %H:%M:%S"), chapter = me.chapter,
+                local report = { revision = "r6.1", time = os.date("%Y-%m-%d %H:%M:%S"), chapter = me.chapter,
                     character = me.kind, independent_saves = cfg.independent_saves,
                     door_sync = cfg.door_sync, partner_flashlight = cfg.partner_flashlight,
                     partner_muzzle_flash = cfg.partner_muzzle_flash,
@@ -11158,7 +11174,7 @@ end)()
 
 -- R5_ENGINE_BEGIN
 ;(function()
-local BUILD_VERSION, BUILD_PROTO = '0.17.2-custom-r6.0', 23
+local BUILD_VERSION, BUILD_PROTO = '0.17.2-custom-r6.1', 23
 local engine = { pending = {}, muted_body = 0, muted_gun = 0, follow = {}, last_keys = '', next_keys = 0,
     last_world = '', world_stable = 0, timeline = {}, last_trace_state = '', last_trace_scene = '',
     last_trace_lock = false, last_trace_cut = false,
@@ -11812,7 +11828,7 @@ local function host_follow(s)
     end
     local world = s.chapter .. '/' .. (s.scene or '')
     if world ~= engine.last_world then engine.last_world, engine.world_stable = world, time end
-    if time - engine.world_stable < 6 then return end
+    if time - engine.world_stable < (engine.reload_all_requested and 3 or 6) then return end
     local reload_waiting=false
     for _, member in ipairs(st.members or {}) do
         local id = tostring(member.id)
@@ -11821,8 +11837,8 @@ local function host_follow(s)
             local mismatch = a and (a.chapter ~= s.chapter or (a.scene and a.scene ~= '' and s.scene ~= '' and a.scene ~= s.scene))
             local needs_reload=mismatch or (engine.reload_all_requested and not (engine.reload_sent or {})[id])
             if needs_reload then reload_waiting=true end
-            if a and a.loaded and not a.playing and needs_reload and a.phase == 'playing'
-                and time - (engine.follow[id] or -100) > 45 then
+            if a and a.loaded and not a.playing and needs_reload and (a.phase == 'playing' or a.phase == 'arrived')
+                and (engine.reload_all_requested or time - (engine.follow[id] or -100) > 45) then
                 engine.follow[id] = time
                 if ext.coop.request(id, 'rejoin') and engine.reload_all_requested then engine.reload_sent[id]=true end
             end
@@ -11973,6 +11989,36 @@ engine.gui = function()
     if joining and joining.state == 'in_lobby' then engine.last_host_id = tostring(joining.owner or '') end
     if fs and fs.read and now() >= (engine.f5_poll_t or 0) then
         engine.f5_poll_t = now() + 0.5
+        local ok_f1, f1_txt = pcall(fs.read, 're9coop_f1_trigger.txt')
+        if ok_f1 and type(f1_txt) == 'string' and f1_txt ~= '' then
+            pcall(fs.write, 're9coop_f1_trigger.txt', '')
+            if shared() and joining and joining.members then
+                local target_id = ext.ui and ext.ui.target_id and tostring(ext.ui.target_id) or nil
+                if not target_id or target_id == tostring(joining.me) then
+                    for _, m in ipairs(joining.members) do
+                        if tostring(m.id) ~= tostring(joining.me) then target_id = tostring(m.id) break end
+                    end
+                end
+                if target_id then
+                    engine.own_request('teleport', target_id)
+                    if ext.toast then ext.toast('F1: Arkadasinin yanina isinlaniliyor...', 0xFF80E0FF, 3) end
+                end
+            end
+        end
+        local ok_f2, f2_txt = pcall(fs.read, 're9coop_f2_trigger.txt')
+        if ok_f2 and type(f2_txt) == 'string' and f2_txt ~= '' then
+            pcall(fs.write, 're9coop_f2_trigger.txt', '')
+            if shared() and joining and joining.is_host and joining.members then
+                local sent = 0
+                for _, m in ipairs(joining.members) do
+                    local pid = tostring(m.id)
+                    if pid ~= tostring(joining.me) and ext.coop.request(pid, 'teleport', tostring(joining.me)) then
+                        sent = sent + 1
+                    end
+                end
+                if sent > 0 and ext.toast then ext.toast('F2: Arkadaslar yanina cagrildi!', 0xFF80FF80, 3) end
+            end
+        end
         local ok_f5, f5_txt = pcall(fs.read, 're9coop_f5_trigger.txt')
         if ok_f5 and type(f5_txt) == 'string' and f5_txt ~= '' then
             pcall(fs.write, 're9coop_f5_trigger.txt', '')
@@ -12041,12 +12087,13 @@ engine.gui = function()
     if st.is_host and s.loaded then
         local cur_load = { addr = me.go_addr, loaded_at = me.loaded_at, chapter = s.chapter }
         local swapped_recent = ext.charsel and (ext.charsel.swapping or (ext.charsel.last_swap_t and time - ext.charsel.last_swap_t < 8))
-        if engine.host_last_load and engine.host_last_load.chapter == cur_load.chapter
-            and (engine.host_last_load.loaded_at ~= cur_load.loaded_at or engine.host_last_load.addr ~= cur_load.addr)
+        if engine.host_last_load
+            and (engine.host_last_load.loaded_at ~= cur_load.loaded_at or engine.host_last_load.addr ~= cur_load.addr or engine.host_last_load.chapter ~= cur_load.chapter)
             and not swapped_recent and not engine.reload_all_requested then
             if ext.reset_world_sync_caches then ext.reset_world_sync_caches() end
             engine.reload_all_requested, engine.reload_sent, engine.follow = true, {}, {}
             engine.world_stable = time
+            if ext.toast then ext.toast('Kayit yuklendi: arkadaslar yeni kayda cekiliyor...', 0xFF80E0FF, 4) end
             engine.trace('host_reload', cur_load.chapter)
         end
         engine.host_last_load = cur_load
@@ -12128,6 +12175,20 @@ ext.recover_chainsaw = function()
         enable_saw_object(s, nil)
         fixed = fixed + 1
     end
+    pcall(function()
+        refresh_world(now(), true)
+        for _, g in ipairs(world.gimmicks or {}) do
+            if g.name == "Gm02_001" or g.name == "Gm18_014" then
+                for _, comp in ipairs(g.go:call("get_Components") or {}) do
+                    local tn = comp:get_type_definition() and comp:get_type_definition():get_full_name() or ""
+                    if tn:find("Interact", 1, true) then
+                        pcall(comp.call, comp, "set_Enabled", true)
+                        fixed = fixed + 1
+                    end
+                end
+            end
+        end
+    end)
     return fixed > 0, fixed > 0 and "chainsaw_recovered" or "no_chainsaw_issue", tostring(fixed)
 end
 ext.saw_ctrl = function(from, data)
@@ -12223,17 +12284,27 @@ ext.ping_draw = function()
 end
 ext.trade_send = function(target_id)
     if me.go == nil or not world_shared() then return false, "Oturumda degilsin" end
-    local ok_i, inv = pcall(function() return me.go:call("getComponent(System.Type)", sdk.typeof("app.PlayerEquipment")):get_field("_Inventory") end)
-    if not ok_i or not inv then return false, "Envanter bulunamadi" end
-    for _, item in ipairs(box.read_box(inv)) do
-        local name = item.e:match("^[^|]+")
-        local field = name and sdk.find_type_definition("app.ItemID"):get_field(name)
-        local id = field and field:get_data(nil)
-        if id and not (ext.fresh and ext.fresh.is_key_item and ext.fresh.is_key_item(id)) then
-            if box.remove_panel(inv, item.key) then
-                send_ctrl(string.pack("<Bs1s2", MSG.ITEM_TRADE, me.chapter, item.e), target_id)
-                ext.toast("Esya gonderildi: " .. name, 0xFF80FF80, 3)
-                return true, name
+    local ok_h, invs = pcall(function() return ext.fresh and ext.fresh.hand_inventories and ext.fresh.hand_inventories() end)
+    if not ok_h or type(invs) ~= "table" then return false, "Envanter bulunamadi" end
+    local item_id_t = sdk.find_type_definition("app.ItemID")
+    for _, inv in pairs(invs) do
+        local ok_r, items = pcall(box.read_box, inv)
+        if ok_r and type(items) == "table" then
+            for _, item in ipairs(items) do
+                local name = item.e and item.e:match("^[^|]+")
+                local field = name and item_id_t and item_id_t:get_field(name)
+                local id = field and field:get_data(nil)
+                local kind_name = id and world.item_kind and world.item_kind(id)
+                local is_personal = kind_name and world.PERSONAL and world.PERSONAL[kind_name]
+                local is_key = id and ext.fresh and ext.fresh.is_key_item and ext.fresh.is_key_item(id)
+                if id and not is_personal and not is_key then
+                    local ok_rm, removed = pcall(box.remove_panel, inv, item.key)
+                    if ok_rm and removed then
+                        send_ctrl(string.pack("<Bs1s2", MSG.ITEM_TRADE, me.chapter, item.e), target_id)
+                        ext.toast("Esya gonderildi: " .. name, 0xFF80FF80, 3)
+                        return true, name
+                    end
+                end
             end
         end
     end
@@ -12242,10 +12313,15 @@ end
 ext.trade_ctrl = function(from, data)
     local _, chapter, entry = string.unpack("<Bs1s2", data)
     if chapter ~= me.chapter or me.go == nil then return end
-    local ok_i, inv = pcall(function() return me.go:call("getComponent(System.Type)", sdk.typeof("app.PlayerEquipment")):get_field("_Inventory") end)
-    if ok_i and inv and box.add_entry(inv, entry) then
-        local name = entry:match("^[^|]+") or "esya"
-        ext.toast("Esya alindi: " .. name, 0xFF80FF80, 4)
+    local ok_h, invs = pcall(function() return ext.fresh and ext.fresh.hand_inventories and ext.fresh.hand_inventories() end)
+    if not ok_h or type(invs) ~= "table" then return end
+    for _, inv in pairs(invs) do
+        local ok_a, added = pcall(box.add_entry, inv, entry)
+        if ok_a and added then
+            local name = entry:match("^[^|]+") or "esya"
+            ext.toast("Esya alindi: " .. name, 0xFF80FF80, 4)
+            return
+        end
     end
 end
 end
@@ -12774,13 +12850,12 @@ ext.ui.draw = function()
             if button((pm=='everyone' and '[x] ' or '[ ] ')..'Herkes Alabilir',(pm=='everyone' and '[x] ' or '[ ] ')..'Everyone Can Pick Up','pickup_all') then cfg.pickup_mode='everyone' save_cfg() end
             imgui.same_line()
             if button((pm=='host_only' and '[x] ' or '[ ] ')..'Sadece Host',(pm=='host_only' and '[x] ' or '[ ] ')..'Host Only','pickup_host') then cfg.pickup_mode='host_only' save_cfg() end
-            local hp_s=cfg.coop_hp_scale or 1.0
-            text('Co-op Düşman Canı','Co-op Enemy HP Scale')
-            for _,opt in ipairs({{'1.0x',1.0,'hp10'},{'1.35x',1.35,'hp135'},{'1.75x',1.75,'hp175'}}) do
-                if button((math.abs(hp_s-opt[2])<0.05 and '[x] ' or '[ ] ')..opt[1],(math.abs(hp_s-opt[2])<0.05 and '[x] ' or '[ ] ')..opt[1],opt[3]) then cfg.coop_hp_scale=opt[2] save_cfg() end
-                imgui.same_line()
-            end
-            imgui.new_line()
+            local hp_s=math.max(1.0,math.min(4.0,tonumber(cfg.coop_hp_scale) or 1.0))
+            local changed_hp, new_hp = im.slider_float(T('Normal Zombi Canı (1x-4x)','Normal Enemy HP (1x-4x)')..'###r5_hp_scale', hp_s, 1.0, 4.0, '%.2fx')
+            if changed_hp then cfg.coop_hp_scale=math.floor(new_hp*4+0.5)/4 save_cfg() end
+            local bhp_s=math.max(1.0,math.min(4.0,tonumber(cfg.coop_boss_hp_scale) or 1.0))
+            local changed_bhp, new_bhp = im.slider_float(T('Boss / Büyük Canavar Canı (1x-4x)','Boss / Big Monster HP (1x-4x)')..'###r5_boss_hp_scale', bhp_s, 1.0, 4.0, '%.2fx')
+            if changed_bhp then cfg.coop_boss_hp_scale=math.floor(new_bhp*4+0.5)/4 save_cfg() end
         end
         local gp=cfg.group_profile or 'A'
         text('Grup Profili (ekipman yedeği)','Group Profile (gear slot)')
@@ -12794,7 +12869,7 @@ ext.ui.draw = function()
             if button('Eşya / Anahtar','Item / Key','ping_item') and ext.ping_send then ext.ping_send('item') end
             imgui.same_line()
             if button('Tehlike!','Danger!','ping_danger') and ext.ping_send then ext.ping_send('danger') end
-            if #players(st)>1 and button('İlk Uygun Eşyayı Partnere Ver (Trade)','Send Item to Partner (Trade)','trade_item') and ext.trade_send then
+            if #players(st)>1 and button('Tüketilebilir eşya/mermi gönder (Trade)','Send consumable/ammo (Trade)','trade_item') and ext.trade_send then
                 for _,p in ipairs(players(st)) do if p.id~=tostring(st.me) then ext.trade_send(p.id) break end end
             end
         end

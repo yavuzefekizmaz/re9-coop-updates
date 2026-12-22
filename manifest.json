@@ -1,5 +1,5 @@
 {
-  "version": "0.17.2-custom-r6.0",
+  "version": "0.17.2-custom-r6.1",
   "protocol": 23,
   "nativeVersion": "0.5.0",
   "files": [
@@ -17,14 +17,14 @@
     },
     {
       "path": "reframework\\plugins\\re9coop_hotkey.dll",
-      "sha256": "af2461dd8326f70c89aa26dca339fcdf651ed157a73c860188dc97b12d2415d2",
-      "size": 145920,
+      "sha256": "c15a44f4204e7aa26c5de5724cfb14d55c6f8553490412d05fb305ed7927697b",
+      "size": 374272,
       "url": "payload/reframework/plugins/re9coop_hotkey.dll"
     },
     {
       "path": "reframework\\autorun\\re9coop_main.lua",
-      "sha256": "79a7dbc8871a806399cc0c801c92c944de89caeb3fa0729aa129ddca618fa33f",
-      "size": 649078,
+      "sha256": "a5f22f4d91a0542e3edb2278e989884c42e33a32020c6ffbacf52666d4367582",
+      "size": 653595,
       "url": "payload/reframework/autorun/re9coop_main.lua"
     },
     {
