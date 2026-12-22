@@ -12176,7 +12176,7 @@ ext.recover_chainsaw = function()
         fixed = fixed + 1
     end
     pcall(function()
-        refresh_world(now(), true)
+        world.refresh(now(), true)
         for _, g in ipairs(world.gimmicks or {}) do
             if g.name == "Gm02_001" or g.name == "Gm18_014" then
                 for _, comp in ipairs(g.go:call("get_Components") or {}) do
@@ -12851,10 +12851,10 @@ ext.ui.draw = function()
             imgui.same_line()
             if button((pm=='host_only' and '[x] ' or '[ ] ')..'Sadece Host',(pm=='host_only' and '[x] ' or '[ ] ')..'Host Only','pickup_host') then cfg.pickup_mode='host_only' save_cfg() end
             local hp_s=math.max(1.0,math.min(4.0,tonumber(cfg.coop_hp_scale) or 1.0))
-            local changed_hp, new_hp = im.slider_float(T('Normal Zombi Canı (1x-4x)','Normal Enemy HP (1x-4x)')..'###r5_hp_scale', hp_s, 1.0, 4.0, '%.2fx')
+            local changed_hp, new_hp = imgui.slider_float(T('Normal Zombi Canı (1x-4x)','Normal Enemy HP (1x-4x)')..'###r5_hp_scale', hp_s, 1.0, 4.0, '%.2fx')
             if changed_hp then cfg.coop_hp_scale=math.floor(new_hp*4+0.5)/4 save_cfg() end
             local bhp_s=math.max(1.0,math.min(4.0,tonumber(cfg.coop_boss_hp_scale) or 1.0))
-            local changed_bhp, new_bhp = im.slider_float(T('Boss / Büyük Canavar Canı (1x-4x)','Boss / Big Monster HP (1x-4x)')..'###r5_boss_hp_scale', bhp_s, 1.0, 4.0, '%.2fx')
+            local changed_bhp, new_bhp = imgui.slider_float(T('Boss / Büyük Canavar Canı (1x-4x)','Boss / Big Monster HP (1x-4x)')..'###r5_boss_hp_scale', bhp_s, 1.0, 4.0, '%.2fx')
             if changed_bhp then cfg.coop_boss_hp_scale=math.floor(new_bhp*4+0.5)/4 save_cfg() end
         end
         local gp=cfg.group_profile or 'A'

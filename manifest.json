@@ -23,8 +23,8 @@
     },
     {
       "path": "reframework\\autorun\\re9coop_main.lua",
-      "sha256": "a5f22f4d91a0542e3edb2278e989884c42e33a32020c6ffbacf52666d4367582",
-      "size": 653595,
+      "sha256": "1fb14332f95ecd510f56bdc32bc628f1a59a1ac4a493b1283c607b7b9747677c",
+      "size": 653601,
       "url": "payload/reframework/autorun/re9coop_main.lua"
     },
     {
