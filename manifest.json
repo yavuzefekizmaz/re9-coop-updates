@@ -13,19 +13,25 @@
       "path": "reframework\\plugins\\re9coop_net.dll",
       "sha256": "706b6dc718c31f1626a5d742f4ed9f4cfc60807c51aa1f132c7972418846c762",
       "size": 1111552,
-      "url": "payload/reframework\\plugins\\re9coop_net.dll"
+      "url": "payload/reframework/plugins/re9coop_net.dll"
     },
     {
       "path": "reframework\\plugins\\re9coop_hotkey.dll",
-      "sha256": "6e4bdcd3b7265b50457eb5bd705bcd022e6fda0bb1481b3e85ac4ea85c04acd1",
+      "sha256": "af2461dd8326f70c89aa26dca339fcdf651ed157a73c860188dc97b12d2415d2",
       "size": 145920,
-      "url": "payload/reframework\\plugins\\re9coop_hotkey.dll"
+      "url": "payload/reframework/plugins/re9coop_hotkey.dll"
     },
     {
       "path": "reframework\\autorun\\re9coop_main.lua",
       "sha256": "79a7dbc8871a806399cc0c801c92c944de89caeb3fa0729aa129ddca618fa33f",
       "size": 649078,
-      "url": "payload/reframework\\autorun\\re9coop_main.lua"
+      "url": "payload/reframework/autorun/re9coop_main.lua"
+    },
+    {
+      "path": "reframework\\data\\RE9_Rapor_Gonderici.ps1",
+      "sha256": "2d8646e2e07f136e438b2bd19e52d9c87219f4ec4fea040e8264003caa34ab6e",
+      "size": 5250,
+      "url": "payload/reframework/data/RE9_Rapor_Gonderici.ps1"
     }
   ]
 }
