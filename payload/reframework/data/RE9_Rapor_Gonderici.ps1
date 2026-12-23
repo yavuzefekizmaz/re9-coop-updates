@@ -60,9 +60,18 @@ while ($true) {
         if ($wt -gt $lastF5) {
             $lastF5 = $wt
             try {
-                $raw = Redact-IPs (Get-Content -LiteralPath $f5Path -Raw)
+                $rawText = Get-Content -LiteralPath $f5Path -Raw
+                $hdr = "### F5 Anlik Hata Raporu"
+                try {
+                    $parsed = $rawText | ConvertFrom-Json
+                    if ($parsed.format -eq 're9coop_f5_history' -and $parsed.entries -and $parsed.entries.Count -gt 0) {
+                        $hdr = "### F5 Anlik Hata Raporu (Kayit #$($parsed.entries.Count))"
+                        $rawText = ($parsed.entries[-1] | ConvertTo-Json -Depth 12 -Compress)
+                    }
+                } catch {}
+                $raw = Redact-IPs $rawText
                 $logTail = if (Test-Path -LiteralPath $logPath) { Redact-IPs ((Get-Content -LiteralPath $logPath -Tail 60) -join "`n") } else { '' }
-                $body = "### F5 Anlik Hata Raporu`n``````json`n$($raw.Substring(0, [Math]::Min(12000, $raw.Length)))`n```````n### Son Loglar`n```````n$logTail`n``````"
+                $body = "$hdr`n``````json`n$($raw.Substring(0, [Math]::Min(12000, $raw.Length)))`n```````n### Son Loglar`n```````n$logTail`n``````"
                 Send-GitHubIssue $gh.repo $gh.token ("[F5 Rapor] " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')) $body
                 Write-Host "F5 raporu GitHub'a gonderildi." -ForegroundColor Green
             } catch { Write-Host ("F5 gonderim hatasi: " + $_.Exception.Message) -ForegroundColor Red }

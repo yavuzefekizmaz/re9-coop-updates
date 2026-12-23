@@ -23,14 +23,14 @@
     },
     {
       "path": "reframework\\autorun\\re9coop_main.lua",
-      "sha256": "1fb14332f95ecd510f56bdc32bc628f1a59a1ac4a493b1283c607b7b9747677c",
-      "size": 653601,
+      "sha256": "ce6dd08eccc60841bb242a3b00c122d153ff172a9f7d226b5333b5b041e726e6",
+      "size": 655560,
       "url": "payload/reframework/autorun/re9coop_main.lua"
     },
     {
       "path": "reframework\\data\\RE9_Rapor_Gonderici.ps1",
-      "sha256": "2d8646e2e07f136e438b2bd19e52d9c87219f4ec4fea040e8264003caa34ab6e",
-      "size": 5250,
+      "sha256": "37da116cf8e86c7e3732ccddde9be9cfde9a0a2aec62e7c30c44c0e8c337bdac",
+      "size": 5750,
       "url": "payload/reframework/data/RE9_Rapor_Gonderici.ps1"
     }
   ]

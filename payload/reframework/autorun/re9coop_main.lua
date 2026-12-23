@@ -11163,9 +11163,44 @@ local ui = { join_id = "", friends = nil, friends_t = 0 }
                     report.custom_r5.keys = {applied=ext.coop_engine.key_applied,failed=ext.coop_engine.key_failed}
                     if ext.coop_engine.enrich_report then pcall(ext.coop_engine.enrich_report, report) end
                 end
-                local fname = (ext.capture_tag == "f5") and "re9coop_f5_report.json" or "re9coop_stability_report.json"
+                local is_f5 = (ext.capture_tag == "f5")
                 ext.capture_tag = nil
-                fs.write(fname, json.dump_string(report))
+                if is_f5 then
+                    do
+                        local unix_now = os.time()
+                        report.captured_at_unix = unix_now
+                        local entries = {}
+                        local ok_r, prev_raw = pcall(fs.read, "re9coop_f5_report.json")
+                        if ok_r and type(prev_raw) == "string" and prev_raw ~= "" then
+                            local ok_j, prev = pcall(json.load_string, prev_raw)
+                            if ok_j and type(prev) == "table" then
+                                if prev.format == "re9coop_f5_history" and type(prev.entries) == "table" then
+                                    entries = prev.entries
+                                elseif prev.time or prev.build then
+                                    entries = { prev }
+                                end
+                            end
+                        end
+                        local cutoff = unix_now - 30 * 86400
+                        local kept = {}
+                        for _, ent in ipairs(entries) do
+                            if type(ent) == "table" and (not ent.captured_at_unix or ent.captured_at_unix >= cutoff) then
+                                kept[#kept + 1] = ent
+                            end
+                        end
+                        kept[#kept + 1] = report
+                        local box_doc = { format = "re9coop_f5_history", max_bytes = 2097152, max_days = 30, count = #kept, entries = kept }
+                        local out = json.dump_string(box_doc)
+                        while #kept > 1 and (#kept > 50 or #out > 2097152) do
+                            table.remove(kept, 1)
+                            box_doc.count = #kept
+                            out = json.dump_string(box_doc)
+                        end
+                        fs.write("re9coop_f5_report.json", out)
+                    end
+                else
+                    fs.write("re9coop_stability_report.json", json.dump_string(report))
+                end
             end)
             say(ok and "saved reframework/data/re9coop_stability_report.json" or "diagnostic failed: %s", tostring(err))
         end)
