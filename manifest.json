@@ -1,5 +1,5 @@
 {
-  "version": "0.17.2-custom-r6.1",
+  "version": "0.17.2-custom-r6.2",
   "protocol": 23,
   "nativeVersion": "0.5.0",
   "files": [
@@ -23,8 +23,8 @@
     },
     {
       "path": "reframework\\autorun\\re9coop_main.lua",
-      "sha256": "ce6dd08eccc60841bb242a3b00c122d153ff172a9f7d226b5333b5b041e726e6",
-      "size": 655560,
+      "sha256": "bccb95f396b6c42770e229512cfaa5ad97016c80f6bd42ad71fd7ed9789caa0a",
+      "size": 656178,
       "url": "payload/reframework/autorun/re9coop_main.lua"
     },
     {

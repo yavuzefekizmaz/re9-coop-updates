@@ -16,7 +16,7 @@
 -- * Enemies: each one is run by the player it's closest to; the other game spawns a copy, switches
 --   its AI off and poses it from the runner's data; damage dealt to a copy goes to the runner.
 
-local VERSION = "0.17.2-custom-r6.1"
+local VERSION = "0.17.2-custom-r6.2"
 local PROTO = 23
 local CONFIG_FILE = "re9coop_config.json"
 local TAG = "[re9coop] "
@@ -81,7 +81,8 @@ local cfg = {
     public_lobby = false,     -- anyone with the lobby ID can join (otherwise friends and invitees)
     auto_rejoin = true,       -- a session that drops (or a game that crashed) is picked up again
     independent_saves = false, -- keep each save's story, cutscenes and chapter transitions local
-    mirror_cutscenes = true, -- experimental native replay; no completion callbacks exist remotely
+    mirror_cutscenes = false,
+    cinematic_safety_revision = 0, -- experimental native replay; no completion callbacks exist remotely
     last_host = "",           -- the last session: the host's Steam ID, its lobby, ours?, when (os.time)
     last_lobby = "",
     last_was_host = false,
@@ -111,6 +112,11 @@ local function save_cfg()
 end
 
 load_cfg()
+if cfg.cinematic_safety_revision < 2 then
+    cfg.mirror_cutscenes = false
+    cfg.cinematic_safety_revision = 2
+    save_cfg()
+end
 
 -------------------------------------------------------------------------------------------------
 -- engine handles
@@ -1084,7 +1090,7 @@ local ext = { jobs = {} }
 
 -- STABILITY_POLICY_BEGIN (also exercised without the game by the regression tests)
 ;(function()
-    local safety = { revision = "r6.1", blocked_story = 0, blocked_cutscenes = 0 }
+    local safety = { revision = "r6.2", blocked_story = 0, blocked_cutscenes = 0 }
     ext.safety = safety
     function safety.live(st, from)
         if not st or st.state ~= "in_lobby" or not from or from == st.me then return false end
@@ -11098,7 +11104,7 @@ local ui = { join_id = "", friends = nil, friends_t = 0 }
     function ext.safety.capture()
         ext.later(function()
             local ok, err = pcall(function()
-                local report = { revision = "r6.1", time = os.date("%Y-%m-%d %H:%M:%S"), chapter = me.chapter,
+                local report = { revision = "r6.2", time = os.date("%Y-%m-%d %H:%M:%S"), chapter = me.chapter,
                     character = me.kind, independent_saves = cfg.independent_saves,
                     door_sync = cfg.door_sync, partner_flashlight = cfg.partner_flashlight,
                     partner_muzzle_flash = cfg.partner_muzzle_flash,
@@ -11209,7 +11215,7 @@ end)()
 
 -- R5_ENGINE_BEGIN
 ;(function()
-local BUILD_VERSION, BUILD_PROTO = '0.17.2-custom-r6.1', 23
+local BUILD_VERSION, BUILD_PROTO = '0.17.2-custom-r6.2', 23
 local engine = { pending = {}, muted_body = 0, muted_gun = 0, follow = {}, last_keys = '', next_keys = 0,
     last_world = '', world_stable = 0, timeline = {}, last_trace_state = '', last_trace_scene = '',
     last_trace_lock = false, last_trace_cut = false,
@@ -11869,7 +11875,9 @@ local function host_follow(s)
         local id = tostring(member.id)
         if id ~= tostring(st.me) then
             local a = ext.coop.actor(id)
-            local mismatch = a and (a.chapter ~= s.chapter or (a.scene and a.scene ~= '' and s.scene ~= '' and a.scene ~= s.scene))
+            -- Local scene names differ legitimately during doors and scripted transitions.
+            -- Only a confirmed chapter divergence triggers an automatic full-world reload.
+            local mismatch = a and a.chapter ~= '' and a.chapter ~= s.chapter
             local needs_reload=mismatch or (engine.reload_all_requested and not (engine.reload_sent or {})[id])
             if needs_reload then reload_waiting=true end
             if a and a.loaded and not a.playing and needs_reload and (a.phase == 'playing' or a.phase == 'arrived')
@@ -12123,7 +12131,7 @@ engine.gui = function()
         local cur_load = { addr = me.go_addr, loaded_at = me.loaded_at, chapter = s.chapter }
         local swapped_recent = ext.charsel and (ext.charsel.swapping or (ext.charsel.last_swap_t and time - ext.charsel.last_swap_t < 8))
         if engine.host_last_load
-            and (engine.host_last_load.loaded_at ~= cur_load.loaded_at or engine.host_last_load.addr ~= cur_load.addr or engine.host_last_load.chapter ~= cur_load.chapter)
+            and (engine.host_last_load.loaded_at ~= cur_load.loaded_at or engine.host_last_load.chapter ~= cur_load.chapter)
             and not swapped_recent and not engine.reload_all_requested then
             if ext.reset_world_sync_caches then ext.reset_world_sync_caches() end
             engine.reload_all_requested, engine.reload_sent, engine.follow = true, {}, {}
@@ -12780,6 +12788,11 @@ local function connection(st)
         if changed then cfg.direct_name=value save_cfg() end
         if cfg.ui_role=='host' then
             if mode=='steam' then
+                if st and st.steam then
+                    text('Steam API hazir; lobi sonucu ayrica kontrol edilir.','Steam API ready; lobby creation still requires verification.')
+                else
+                    text('Steam API henuz hazir degil; teknik kayitlari kontrol edin.','Steam API not ready; check diagnostics.')
+                end
                 if me.go then
                     if button('Steam Lobisi Oluştur','Host Steam Lobby','host_steam') then net.host(ext.MAX_PLAYERS or 4, cfg.public_lobby and 2 or 1) end
                 else text('Önce kendi kaydını aç, sonra Steam lobisi oluştur.','Load your own save first, then create a Steam lobby.') end
@@ -12857,7 +12870,7 @@ local function checkbox(tr,en,key)
     if changed then cfg[key]=value save_cfg() end
 end
 ext.ui.draw = function()
-    if not tree('RE9 Ortak Oyun / Custom r6.0','RE9 Co-op / Custom r6.0','root') then return end
+    if not tree('RE9 Ortak Oyun / Custom r6.2','RE9 Co-op / Custom r6.2','root') then return end
     ext.ui.language()
     if not net then text('Bağlantı dosyası yüklenmedi: re9coop_net.dll','Network plugin not loaded: re9coop_net.dll') imgui.tree_pop() return end
     local st=session.status or net.status()
@@ -12998,7 +13011,7 @@ ext.ui.draw = function()
     if tree('Tanılama ve teknik kayıtlar','Diagnostics and technical log','technical') then
         text('Yerel ağ / sanal bağdaştırıcı adresleri:','Local / virtual adapter addresses:')
         for _,address in ipairs(ext.direct_addrs()) do imgui.text(address..':'..tostring(cfg.direct_port)) end
-        imgui.text('0.17.2-custom-r6.0 / Protocol 23 / net '..net.version())
+        imgui.text('0.17.2-custom-r6.2 / Protocol 23 / net '..net.version())
         for _,entry in ipairs(ext.coop.results) do imgui.text(name(st,entry.who)..' '..entry.action..': '..ext.ui.message(entry.code)..' '..entry.detail) end
         if ext.coop_engine and type(ext.coop_engine.timeline)=='table' then
             local total=#ext.coop_engine.timeline

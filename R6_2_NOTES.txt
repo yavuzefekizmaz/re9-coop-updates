@@ -1,0 +1,24 @@
+RE9 Custom r6.2 - 26 December investigation
+
+Scope: conservative fixes after three-player prologue failures. Not a full campaign fix.
+- Disabled default callback-free remote cinematic replay; existing configurations migrate once.
+- Same-chapter local scene differences no longer trigger automatic world rejoin.
+- Actor pointer replacement alone no longer counts as host checkpoint reload.
+- Version labels corrected; Steam API readiness displayed separately from lobby success.
+
+Evidence: host log contains Steam relay Current (100) / OK, repeated checkpoint/world transfers,
+and native get_Transform InvalidOperationException messages. The latter are not proven to cause
+the camera freeze. These edits do not claim to repair stale native engine objects.
+
+Backups: outputs/RE9_Investigation_Backup_20261226-120208 contains original logs, source,
+configuration and save files. No personal save progress was modified.
+
+Steam: API/relay initialization is evidenced, but actual lobby creation and a second-PC join
+are NOT verified. Start a Steam lobby from the loaded host save; guests join from the title.
+
+Still unresolved/live validation required: exact prologue camera lock cause; one-hit-kill
+checkpoint salvage; shared scripted enemy targeting and visibility; guest emergency-exit key
+interaction; native crash causes. Do not interpret passing mocks as a full gameplay fix.
+
+All peers should close the game and run their existing RE9_Guncelle.bat.
+The GitHub manifest now distributes r6.2. No ZIP reinstall is required.
